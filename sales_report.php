@@ -1,0 +1,177 @@
+<?php
+  $page_title = 'Sales Report';
+  require_once('includes/load.php');
+  // Checkin What level user has permission to view this page
+   page_require_level(1);
+?>
+<?php
+  if(!isset($msg)) $msg = $session->msg();
+  $start_date = isset($_GET['start_date']) ? $_GET['start_date'] : null;
+  $end_date = isset($_GET['end_date']) ? $_GET['end_date'] : null;
+  
+  // Handle year/month filtering
+  if(isset($_GET['year']) && !empty($_GET['year']) && isset($_GET['month']) && !empty($_GET['month'])){
+    $start_date = $_GET['year'] . '-' . $_GET['month'] . '-01';
+    $end_date = date('Y-m-t', strtotime($start_date)); // Last day of the month
+  }
+  
+  $sales = find_all_sales_report($start_date, $end_date);
+  
+  // Calculate totals
+  $total_revenue = 0;
+  $total_quantity = 0;
+  $total_discount = 0;
+  foreach($sales as $sale){
+    $total_revenue += isset($sale['total']) ? $sale['total'] : 0;
+    $total_quantity += isset($sale['quantity']) ? $sale['quantity'] : 0;
+    $total_discount += isset($sale['discount']) ? $sale['discount'] : 0;
+  }
+?>
+<?php include_once('layouts/header.php'); ?>
+<link rel="stylesheet" href="libs/css/sales_report.css">
+<style>
+.page-header-enhanced {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  padding: 20px;
+  border-radius: 10px;
+  margin-bottom: 18px;
+  box-shadow: 0 8px 30px rgba(102,126,234,0.12);
+}
+.page-header-enhanced h2 { margin:0; font-size:20px; font-weight:700 }
+.page-header-enhanced p { margin:6px 0 0; opacity:.95 }
+
+.panel { border:none; border-radius:12px; overflow:hidden; box-shadow:0 6px 24px rgba(16,24,40,0.04) }
+.panel-heading { background:linear-gradient(135deg, #667eea 0%, #764ba2 100%); color:#fff; padding:16px 20px; font-weight:600 }
+.panel-body { padding:18px; background:#fff }
+
+.table thead tr { background:linear-gradient(135deg, #667eea 0%, #764ba2 100%); color:#fff }
+.table thead th { border:none; padding:12px 10px; font-weight:700; font-size:13px; text-transform:uppercase }
+.table tbody tr { transition:all .15s ease }
+.table tbody tr:hover { background:#fbfcff }
+.table tbody td { padding:12px 10px }
+
+.form-control { border-radius:6px; border:1px solid #ddd; transition:all .2s ease }
+.form-control:focus { border-color:#667eea; box-shadow:0 0 0 3px rgba(102,126,234,0.1) }
+
+.btn-primary { background:linear-gradient(135deg, #667eea 0%, #764ba2 100%); border:none; font-weight:600 }
+.btn-primary:hover { transform:translateY(-2px); box-shadow:0 6px 15px rgba(102,126,234,0.3) }
+
+.btn-info { background:linear-gradient(135deg, #4ecdc4 0%, #44a08d 100%); border:none; color:#fff; font-weight:600 }
+.btn-info:hover { transform:translateY(-2px); box-shadow:0 6px 15px rgba(78,205,196,0.3) }
+
+.btn-default { background:#f5f5f5; border:1px solid #ddd; color:#333 }
+</style>
+
+<!-- Page Header -->
+<div class="page-header-enhanced">
+  <h2><i class="glyphicon glyphicon-ok-circle"></i> Sales Report</h2>
+  <p>View detailed sales reports filtered by date or month/year.</p>
+</div>
+
+<div class="row">
+  <div class="col-md-12">
+    <?php echo display_msg($msg); ?>
+  </div>
+</div>
+<div class="row">
+  <div class="col-md-12">
+    <div class="panel panel-default">
+      <div class="panel-heading clearfix">
+        <strong>
+          <span class="glyphicon glyphicon-ok-circle"></span>
+          <span>Sales Report</span>
+        </strong>
+        <div class="pull-right">
+          <form method="get" action="sales_report.php" class="form-inline">
+            <div class="form-group">
+              <select name="year" class="form-control" style="width: 100px;">
+                <option value="">Select Year</option>
+                <?php 
+                  $current_year = date('Y');
+                  for($i = $current_year; $i >= $current_year - 5; $i--): 
+                    $selected = (isset($_GET['year']) && $_GET['year'] == $i) ? 'selected' : '';
+                ?>
+                  <option value="<?php echo $i; ?>" <?php echo $selected; ?>><?php echo $i; ?></option>
+                <?php endfor; ?>
+              </select>
+            </div>
+            <div class="form-group">
+              <select name="month" class="form-control" style="width: 120px;">
+                <option value="">Select Month</option>
+                <?php 
+                  $months = ['01' => 'January', '02' => 'February', '03' => 'March', '04' => 'April', 
+                            '05' => 'May', '06' => 'June', '07' => 'July', '08' => 'August', 
+                            '09' => 'September', '10' => 'October', '11' => 'November', '12' => 'December'];
+                  foreach($months as $num => $name): 
+                    $selected = (isset($_GET['month']) && $_GET['month'] == $num) ? 'selected' : '';
+                ?>
+                  <option value="<?php echo $num; ?>" <?php echo $selected; ?>><?php echo $name; ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a href="sales_report.php" class="btn btn-default">Reset</a>
+          </form>
+          <button type="button" class="btn btn-info" onclick="window.print()" style="margin-left: 10px;">
+            <span class="glyphicon glyphicon-print"></span> Print
+          </button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <?php if(empty($sales)): ?>
+          <div class="alert alert-info">
+            <p>No sales data found<?php if($start_date && $end_date): ?> for the selected date range<?php endif; ?>.</p>
+          </div>
+        <?php else: ?>
+          <table class="table table-bordered table-striped">
+            <thead>
+              <tr>
+                <th class="text-center" style="width: 50px;">#</th>
+                <th>Invoice #</th>
+                <th>Product Name</th>
+                <th>Category</th>
+                <th>Customer</th>
+                <th class="text-center" style="width: 10%;">Quantity</th>
+                <th class="text-center" style="width: 10%;">Unit Price</th>
+                <th class="text-center" style="width: 10%;">Discount</th>
+                <th class="text-center" style="width: 10%;">Total</th>
+                <th class="text-center" style="width: 15%;">Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php $count = 1; ?>
+              <?php foreach ($sales as $sale):?>
+              <tr>
+                <td class="text-center"><?php echo $count++; ?></td>
+                <td><?php echo remove_junk($sale['invoice_number']); ?></td>
+                <td><?php echo remove_junk($sale['product_name']); ?></td>
+                <td><?php echo remove_junk($sale['category_name']); ?></td>
+                <td><?php echo remove_junk($sale['customer_name']); ?> <?php echo !empty($sale['pNumber']) ? ' ('.$sale['pNumber'].')' : ''; ?></td>
+                <td class="text-center"><?php echo (int)$sale['quantity']; ?></td>
+                <td class="text-center">Rs. <?php echo number_format($sale['sale_selling_price'], 2); ?></td>
+                <td class="text-center">Rs. <?php echo number_format(isset($sale['discount']) ? $sale['discount'] : 0, 2); ?></td>
+                <td class="text-center">Rs. <?php echo number_format($sale['total'], 2); ?></td>
+                <td class="text-center"><?php echo date("Y-m-d H:i", strtotime($sale['created_at'])); ?></td>
+              </tr>
+              <?php endforeach;?>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="5" class="text-right"><strong>Total:</strong></td>
+                <td class="text-center"><strong><?php echo $total_quantity; ?></strong></td>
+                <td></td>
+                <td class="text-center"><strong>Rs. <?php echo number_format($total_discount, 2); ?></strong></td>
+                <td class="text-center"><strong>Rs. <?php echo number_format($total_revenue, 2); ?></strong></td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        <?php endif; ?>
+      </div>
+    </div>
+  </div>
+</div>
+
+<?php include_once('layouts/footer.php'); ?>
+

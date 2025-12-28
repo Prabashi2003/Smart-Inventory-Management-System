@@ -1,0 +1,6 @@
+**Database Name: inventory_system**
+
+**Admin Login Details**
+
+Username: prabashi
+Password: 123456
